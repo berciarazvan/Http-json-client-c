@@ -1,0 +1,106 @@
+HTTP Client în C pentru Server REST JSON
+
+Am ales JSON ca format de reprezentare și schimb de date între client și server datorită:
+Structurare clară a datelor: JSON oferă un mod ierarhic și lizibil de a reprezenta obiecte complexe 
+(ex. colecții cu liste de filme).
+
+Bibliotecă robustă (Parson): Parson simplifică crearea, serializarea și parsarea obiectelor JSON,
+ eliminând soluțiile manuale bazate pe stringuri.
+
+Extensibilitate: Adăugarea de câmpuri noi (rating, descriere etc.) se face prin apeluri JSON clare,
+fără modificări semnificative ale codului de parsing.
+
+Compatibilitate cu REST: Majoritatea API-urilor moderne folosesc JSON, asigurând interoperabilitate și validare standard.
+
+Pentru fiecare comandă din client.c urmez acești pași:
+Citesc input-ul cu fgets și strcspn pentru a prelua și curăța șirurile de intrare.
+Construiesc endpoint-ul cu snprintf, folosind constantele *_ENDPOINT și valorile citite.
+Crearea payload-ului JSON (pentru POST/PUT) cu Parson: inițializez JSON_Value, setez câmpurile cu json_object_set_* și serialiez cu json_serialize_to_string.
+Completarea cererii HTTP într-un buffer char request[BUFLEN], adăugând metoda, URL-ul, host-ul, headerele de autorizare și payload-ul.
+Trimit și primesc răspunsul folosind open_connection, send_to_server, receive_from_server și close_connection.
+Extrac JSON-ul din răspuns cu basic_extract_json_response pentru a separa corpul JSON.
+Parsez JSON-ul cu Parson (json_parse_string, json_value_get_object, json_object_get_*, json_array_get_*).
+Afișez rezultatele în consolă și eliberez resursele (free, json_value_free, json_free_serialized_string).
+
+login_admin
+Aloc un JSON_Value, setez username și password, serialiez payload-ul și trimit POST /api/v1/tema/admin/login.
+După ce primesc răspunsul, extrag Set-Cookie și îl stochez în session_cookie, apoi verific dacă JSON conține câmpul error.
+
+
+
+add_user
+Citesc username și password, construiesc JSON-ul, trimit POST /api/v1/tema/admin/users cu header-ul Cookie,
+apoi verific absența codurilor 404 și 409 în răspuns pentru a confirma succesul.
+
+get_users
+
+Trimit GET /api/v1/tema/admin/users cu Cookie, parsez JSON-ul,navighez prin JSON_Array *users și afișez pentru fiecare utilizator id, username și password.
+
+
+
+delete_user
+
+Formez URL-ul DELETE /api/v1/tema/admin/users/{username},trimit cererea cu Cookie, parsez JSON-ul și afișez mesajul de eroare dacă există câmpul error.
+
+
+login (utilizator)
+
+Construiesc JSON cu admin_username, username și password, trimit POST /api/v1/tema/user/login, extrag Set-Cookie și îl stochez pentru sesiunea user.
+
+
+get_access
+
+Trimit GET /api/v1/tema/library/access cu cookie-ul user, parsez JSON-ul și salvez câmpul token în jwt_token pentru cererile următoare.
+
+
+get_movies
+
+Formez GET /api/v1/tema/library/movies cu Authorization: Bearer <jwt_token>, parsez array-ul movies și afișez id și title pentru fiecare film.
+
+
+get_movie
+
+Generez endpoint-ul cu MOVIE_ID_ENDPOINT_FMT, trimit GET, parsez JSON-ul și extrag title, year, description și rating pentru filmul specificat.
+
+
+add_movie
+
+Citesc title, year, description și rating, construiesc JSON cu aceste câmpuri, trimit POST /api/v1/tema/library/movies și verific absența câmpului error în răspuns.
+
+
+delete_movie
+
+Formez DELETE /api/v1/tema/library/movies/{id}, trimit cererea cu JWT și parsez JSON-ul pentru a detecta eventuale erori.
+
+
+
+update_movie
+
+Citesc id, title, year, description și rating, construiesc JSON cu toate câmpurile, trimit PUT /api/v1/tema/library/movies/{id} în două părți (header și payload) și verific lipsa erorilor.
+
+
+logout_admin / logout
+
+Trimit GET /api/v1/tema/admin/logout sau /api/v1/tema/user/logout cu Cookie, apoi resetez starea locală (admin_logged_in, user_logged_in, variabile de sesiune).
+
+
+add_collection
+
+Citesc title și num_movies, apoi id-urile filmelor construiesc JSON cu title și un JSON_Array de obiecte { "id": ... }, trimit POST /api/v1/tema/library/collections. După creare, repet add_movie_to_collection pentru fiecare film.
+
+
+get_collections / get_collection
+
+Pentru get_collections: trimit GET /api/v1/tema/library/collections, parsez JSON și afișez lista de colecții cu id și title.
+Pentru get_collection: trimit GET /api/v1/tema/library/collections/{id}, parsez JSON și afișez title, owner și lista movies cu id și title.
+
+
+delete_collection
+
+Trimit DELETE /api/v1/tema/library/collections/{id}, parsez JSON și afișez mesajul rezultat.
+
+
+add_movie_to_collection / delete_movie_from_collection
+
+Pentru adăugare: construiesc JSON { "id": movieId } și trimit POST /api/v1/tema/library/collections/{collectionId}/movies cu JWT.
+Pentru ștergere: trimit DELETE /api/v1/tema/library/collections/{collectionId}/movies/{movieId}, parsez JSON și afișez eventualele erori.
